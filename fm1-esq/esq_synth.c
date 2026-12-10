@@ -1,5 +1,6 @@
 #include "esq_synth.h"
 #include "esq_waves.h"
+static int8_t esq_waves_ram[ESQ_NUM_WAVES][ESQ_WAVE_LEN];
 
 /* Pure inline math helpers (zero <math.h> XIP flash calls for AC7911B ISR safety) */
 static inline float esq_clampf(float x, float lo, float hi) {
@@ -123,6 +124,7 @@ void esq_patch_init_default(esq_patch_t *p) {
 }
 
 void esq_synth_init(esq_synth_t *s, float sample_rate) {
+    memcpy(esq_waves_ram, esq_waves, sizeof(esq_waves_ram));
     memset(s, 0, sizeof(esq_synth_t));
     s->sample_rate     = (sample_rate > 8000.0f) ? sample_rate : 44100.0f;
     s->inv_sample_rate = 1.0f / s->sample_rate;
@@ -305,7 +307,7 @@ uint32_t esq_synth_part_active_mask(const esq_synth_t *s) {
 }
 
 static inline float read_osc_wave(uint8_t wave_idx, uint32_t phase, float grit_amt) {
-    const int8_t *tbl = esq_waves[wave_idx & 31u];
+    const int8_t *tbl = esq_waves_ram[wave_idx & 31u];
     uint8_t idx0 = (uint8_t)(phase >> 24);
     float s0 = (float)tbl[idx0] * (1.0f / 128.0f);
     if (grit_amt >= 0.99f) return s0;
@@ -416,7 +418,7 @@ st->ap1_idx = (st->ap1_idx + 1u) % ESQ_REV_AP_1;
 *out_wet_r = (fp->chorus_mix * chor_r) + dly_out_r + (fp->reverb_mix * ap1_out);
 }
 void esq_synth_render_block_s24(esq_synth_t *s, int32_t *out_interleaved_lr, uint32_t num_frames, uint32_t master_q12) {
-float target_gain = ((float)master_q12 / 4096.0f) * 8300000.0f;
+float target_gain = ((float)master_q12 / 4096.0f) * 14500000.0f;
 for (uint32_t frame = 0; frame < num_frames; frame++) {
 s->gain_now += (target_gain - s->gain_now) * 0.004f;
 float mix_l   = 0.0f;
@@ -468,7 +470,7 @@ cut_norm = esq_clampf(cut_norm, 0.0f, 1.0f);
 float cutoff_hz = 30.0f * esq_exp2f(cut_norm * 8.85f);
 float filtered = zdf_ladder_tick(v, driven, cutoff_hz, p->filter_res, s->sample_rate);
 float vca = quantize_8bit(esq_clampf(env_val[3], 0.0f, 1.0f), grit);
-float voice_sig = filtered * vca * p->master_vol * 0.65f;
+float voice_sig = filtered * vca * p->master_vol * 0.42f;
 float pan = esq_clampf(p->pan, -1.0f, 1.0f);
 mix_l   += voice_sig * 0.5f * (1.0f - pan);
 mix_r   += voice_sig * 0.5f * (1.0f + pan);
