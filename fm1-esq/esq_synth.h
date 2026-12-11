@@ -144,9 +144,12 @@ void     esq_synth_all_notes_off(esq_synth_t *s);
 void     esq_synth_panic(esq_synth_t *s);
 uint32_t esq_synth_active_voices(const esq_synth_t *s);
 uint32_t esq_synth_part_active_mask(const esq_synth_t *s);
-void     esq_synth_render_block_s24(esq_synth_t *s, int32_t *out_interleaved_lr, uint32_t num_frames, uint32_t master_q12);
+void esq_synth_render_voices_range(esq_synth_t *s, int v_start, int v_end, float *out_l, float *out_r, float *out_fx, uint32_t num_frames);
+void esq_synth_finish_fx_s24(esq_synth_t *s, const float *l0, const float *r0, const float *fx0, const float *l1, const float *r1, const float *fx1, int32_t *out_lr, uint32_t num_frames, uint32_t master_q12);
 int      esq_synth_import_sysex_patch(esq_patch_t *out_patch, const uint8_t *syx_data, uint32_t len);
 
+void esq_synth_render_voices_range(esq_synth_t *s,int vs,int ve,float *ol,float *or_,float *ofx,uint32_t nf);
+void esq_synth_finish_fx_s24(esq_synth_t *s,const float *l0,const float *r0,const float *fx0,const float *l1,const float *r1,const float *fx1,int32_t *out_lr,uint32_t nf,uint32_t q12);
 #ifdef __cplusplus
 }
 #endif

@@ -16,6 +16,7 @@ static inline float esq_floorf(float x) {
     return (x < (float)i) ? (float)(i - 1) : (float)i;
 }
 
+static inline float esq_ftz(float x){return(x>-1e-12f&&x<1e-12f)?0.0f:x;}
 static inline float esq_softclip(float x) {
     return x / (1.0f + esq_fabsf(x));
 }
@@ -307,7 +308,7 @@ uint32_t esq_synth_part_active_mask(const esq_synth_t *s) {
 }
 
 static inline float read_osc_wave(uint8_t wave_idx, uint32_t phase, float grit_amt) {
-    const int8_t *tbl = esq_waves_ram[wave_idx & 31u];
+    const int8_t *tbl = esq_waves_ram[wave_idx % 48u];
     uint8_t idx0 = (uint8_t)(phase >> 24);
     float s0 = (float)tbl[idx0] * (1.0f / 128.0f);
     if (grit_amt >= 0.99f) return s0;
@@ -334,7 +335,7 @@ static inline float zdf_ladder_tick(esq_voice_t *v, float input, float cutoff_hz
     for (int stage = 0; stage < 4; stage++) {
         float lp_v = G * (u - v->zdf_s[stage]);
         float lp   = lp_v + v->zdf_s[stage];
-        v->zdf_s[stage] = lp + lp_v;
+        v->zdf_s[stage] = esq_ftz(lp + lp_v);
         u = lp;
     }
     return u;
@@ -387,21 +388,21 @@ static void fx_process_sample(esq_synth_t *s, float send_in, float *out_wet_l, f
     const float damp = 0.32f;
 
     float c0 = s16_to_float(st->comb0[st->c0_idx]);
-    st->comb_lp[0] = c0 * (1.0f - damp) + st->comb_lp[0] * damp;
+    st->comb_lp[0] = esq_ftz(c0 * (1.0f - damp) + st->comb_lp[0] * damp);
     st->comb0[st->c0_idx] = float_to_s16(esq_softclip(rev_in + st->comb_lp[0] * rev_fb));
     st->c0_idx = (st->c0_idx + 1u) % ESQ_REV_COMB_0;
 
     float c1 = s16_to_float(st->comb1[st->c1_idx]);
-    st->comb_lp[1] = c1 * (1.0f - damp) + st->comb_lp[1] * damp;
+    st->comb_lp[1] = esq_ftz(c1 * (1.0f - damp) + st->comb_lp[1] * damp);
     st->comb1[st->c1_idx] = float_to_s16(esq_softclip(rev_in + st->comb_lp[1] * rev_fb));
     st->c1_idx = (st->c1_idx + 1u) % ESQ_REV_COMB_1;
 
     float c2 = s16_to_float(st->comb2[st->c2_idx]);
-    st->comb_lp[2] = c2 * (1.0f - damp) + st->comb_lp[2] * damp;
+    st->comb_lp[2] = esq_ftz(c2 * (1.0f - damp) + st->comb_lp[2] * damp);
     st->comb2[st->c2_idx] = float_to_s16(esq_softclip(rev_in + st->comb_lp[2] * rev_fb));
 st->c2_idx = (st->c2_idx + 1u) % ESQ_REV_COMB_2;
 float c3 = s16_to_float(st->comb3[st->c3_idx]);
-st->comb_lp[3] = c3 * (1.0f - damp) + st->comb_lp[3] * damp;
+st->comb_lp[3] = esq_ftz(c3 * (1.0f - damp) + st->comb_lp[3] * damp);
 st->comb3[st->c3_idx] = float_to_s16(esq_softclip(rev_in + st->comb_lp[3] * rev_fb));
 st->c3_idx = (st->c3_idx + 1u) % ESQ_REV_COMB_3;
 float rev_sum_l = 0.5f * (c0 + c2);
@@ -417,70 +418,85 @@ st->ap1_idx = (st->ap1_idx + 1u) % ESQ_REV_AP_1;
 *out_wet_l = (fp->chorus_mix * chor_l) + dly_out_l + (fp->reverb_mix * ap0_out);
 *out_wet_r = (fp->chorus_mix * chor_r) + dly_out_r + (fp->reverb_mix * ap1_out);
 }
-void esq_synth_render_block_s24(esq_synth_t *s, int32_t *out_interleaved_lr, uint32_t num_frames, uint32_t master_q12) {
-float target_gain = ((float)master_q12 / 4096.0f) * 14500000.0f;
-for (uint32_t frame = 0; frame < num_frames; frame++) {
-s->gain_now += (target_gain - s->gain_now) * 0.004f;
-float mix_l   = 0.0f;
-float mix_r   = 0.0f;
-float fx_send = 0.0f;
-for (int v_idx = 0; v_idx < ESQ_MAX_VOICES; v_idx++) {
-esq_voice_t *v = &s->voices[v_idx];
-if (!v->active) continue;
-const esq_patch_t *p = &s->parts[v->part_idx];
-float env_val[ESQ_NUM_ENVS];
-for (int e = 0; e < ESQ_NUM_ENVS; e++) {
-env_val[e] = env_tick(&v->env[e], &p->env[e], s->sample_rate);
+void esq_synth_render_voices_range(esq_synth_t *s, int vs, int ve, float *ol, float *or_, float *ofx, uint32_t nf) {
+    for (uint32_t f = 0; f < nf; f++) { ol[f] = 0.0f; or_[f] = 0.0f; ofx[f] = 0.0f; }
+    for (int v_idx = vs; v_idx < ve; v_idx++) {
+        esq_voice_t *v = &s->voices[v_idx];
+        if (!v->active) continue;
+        const esq_patch_t *p = &s->parts[v->part_idx];
+        float grit = (p->grit_mode == ESQ_GRIT_VINTAGE) ? esq_clampf(p->grit_amt, 0.0f, 1.0f) : 0.0f;
+        float pan = esq_clampf(p->pan, -1.0f, 1.0f), pl = 0.5f * (1.0f - pan), pr = 0.5f * (1.0f + pan);
+        float fxs = esq_clampf(p->fx_send, 0.0f, 1.0f), mvol = p->master_vol * 0.42f;
+        float osc_lvl[3] = { quantize_8bit(p->osc[0].level, grit), quantize_8bit(p->osc[1].level, grit), quantize_8bit(p->osc[2].level, grit) };
+        for (uint32_t blk = 0; blk < nf; blk += 32u) {
+            uint32_t end = blk + 32u; if (end > nf) end = nf;
+            float dt = (float)(end - blk);
+            float env_v[4];
+            for (int e = 0; e < 4; e++) {
+                esq_env_state_t *es = &v->env[e];
+                if (es->stage != 0) {
+                    es->level += es->inc * dt;
+                    int rch = (es->inc >= 0.0f) ? (es->level >= es->target) : (es->level <= es->target);
+                    if (rch) {
+                        es->level = es->target;
+                        if (es->stage == 1) env_trigger_stage(es, 2, p->env[e].l2, p->env[e].t2, s->sample_rate);
+                        else if (es->stage == 2) env_trigger_stage(es, 3, p->env[e].l3, p->env[e].t3, s->sample_rate);
+                        else if (es->stage == 3) es->inc = 0.0f;
+                        else { es->stage = 0; es->level = 0.0f; es->inc = 0.0f; }
+                    }
+                }
+                env_v[e] = es->level;
+            }
+            if (v->env[3].stage == 0 || (v->env[3].stage == 4 && env_v[3] < 0.001f)) { v->env[3].stage = 0; v->active = 0; break; }
+            float lfo_v[3];
+            for (int l = 0; l < 3; l++) {
+                esq_lfo_state_t *ls = &v->lfo[l];
+                ls->phase += p->lfo[l].rate_hz * dt * s->inv_sample_rate;
+                int wr = 0; if (ls->phase >= 1.0f) { ls->phase -= esq_floorf(ls->phase); wr = 1; }
+                float rw = (ls->phase < 0.5f) ? (4.0f * ls->phase - 1.0f) : (3.0f - 4.0f * ls->phase);
+                if ((p->lfo[l].wave & 3u) == 1u) rw = 2.0f * ls->phase - 1.0f;
+                else if ((p->lfo[l].wave & 3u) == 2u) rw = (ls->phase < 0.5f) ? 1.0f : -1.0f;
+                else if ((p->lfo[l].wave & 3u) == 3u) { if (wr) ls->sh_val = ((float)(next_prng(s) & 0xFFFFu) * (1.0f / 32768.0f)) - 1.0f; rw = ls->sh_val; }
+                lfo_v[l] = rw * p->lfo[l].depth;
+            }
+            uint32_t inc[3];
+            for (int o = 0; o < 3; o++) {
+                const esq_osc_params_t *op = &p->osc[o];
+                float st = (float)v->note + (float)op->semi + ((float)op->fine * 0.01f) + 12.0f * (env_v[op->env_mod_idx & 3u] * op->env_pitch_amt + lfo_v[op->lfo_mod_idx % 3u] * op->lfo_pitch_amt);
+                float fq = esq_clampf(440.0f * esq_exp2f((st - 69.0f) * (1.0f / 12.0f)), 1.0f, 0.45f * s->sample_rate);
+                inc[o] = (uint32_t)((fq * s->inv_sample_rate) * 4294967296.0f);
+            }
+            float ko = ((float)v->note - 60.0f) * (1.0f / 60.0f) * p->filter_key_track;
+            float cn = esq_clampf(p->filter_cutoff + env_v[0]*p->filter_env1_amt + lfo_v[0]*p->filter_lfo_amt + ko*0.45f + v->aftertouch*0.28f, 0.0f, 1.0f);
+            float fc = esq_clampf(30.0f * esq_exp2f(cn * 8.85f), 25.0f, 0.42f * s->sample_rate);
+            float g = esq_tanf(3.14159265f * fc * s->inv_sample_rate), G = g / (1.0f + g), k = 3.85f * esq_clampf(p->filter_res, 0.0f, 0.96f);
+            float G2 = G * G, G3 = G2 * G, G4 = G2 * G2;
+            float vca = quantize_8bit(esq_clampf(env_v[3], 0.0f, 1.0f), grit) * mvol;
+            for (uint32_t f = blk; f < end; f++) {
+                uint32_t p0 = v->osc_phase[0], n0 = p0 + inc[0]; v->osc_phase[0] = n0;
+                uint32_t n1 = v->osc_phase[1] + inc[1]; if (p->hard_sync && n0 < p0) n1 = 0; v->osc_phase[1] = n1;
+                uint32_t n2 = v->osc_phase[2] + inc[2]; v->osc_phase[2] = n2;
+                float o0 = read_osc_wave(p->osc[0].wave, n0, grit) * osc_lvl[0];
+                float o1 = read_osc_wave(p->osc[1].wave, n1, grit) * osc_lvl[1];
+                float o2 = read_osc_wave(p->osc[2].wave, n2, grit) * osc_lvl[2];
+                float drv = (o0 + o1 + o2 + (p->ring_mod ? o0 * o1 * 1.4f : 0.0f)) * p->pre_drive;
+                drv = esq_softclip(drv + 0.15f * drv * drv);
+                float S = G3*v->zdf_s[0] + G2*v->zdf_s[1] + G*v->zdf_s[2] + v->zdf_s[3];
+                float u = (drv - k * esq_softclip(S)) / (1.0f + k * G4);
+                for (int stg = 0; stg < 4; stg++) { float lpv = G * (u - v->zdf_s[stg]); float lp = lpv + v->zdf_s[stg]; v->zdf_s[stg] = esq_ftz(lp + lpv); u = lp; }
+                float vsig = u * vca;
+                ol[f] += vsig * pl; or_[f] += vsig * pr; ofx[f] += vsig * fxs;
+            }
+        }
+    }
 }
-if (v->env[3].stage == 0) { v->active = 0; continue; }
-float lfo_val[ESQ_NUM_LFOS];
-for (int l = 0; l < ESQ_NUM_LFOS; l++) {
-lfo_val[l] = lfo_tick(s, &v->lfo[l], &p->lfo[l]);
-}
-float grit = (p->grit_mode == ESQ_GRIT_VINTAGE) ? esq_clampf(p->grit_amt, 0.0f, 1.0f) : 0.0f;
-float osc_out[ESQ_NUM_OSCS];
-int osc0_wrapped = 0;
-for (int o = 0; o < ESQ_NUM_OSCS; o++) {
-const esq_osc_params_t *op = &p->osc[o];
-float semi_total = (float)v->note + (float)op->semi + ((float)op->fine * 0.01f);
-semi_total += 12.0f * (env_val[op->env_mod_idx & 3u] * op->env_pitch_amt);
-semi_total += 12.0f * (lfo_val[op->lfo_mod_idx % 3u] * op->lfo_pitch_amt);
-float freq = 440.0f * esq_exp2f((semi_total - 69.0f) * (1.0f / 12.0f));
-freq = esq_clampf(freq, 1.0f, 0.48f * s->sample_rate);
-uint32_t inc = (uint32_t)((freq * s->inv_sample_rate) * 4294967296.0f);
-uint32_t old_phase = v->osc_phase[o];
-uint32_t new_phase = old_phase + inc;
-if (o == 0 && new_phase < old_phase) osc0_wrapped = 1;
-if (o == 1 && p->hard_sync && osc0_wrapped) new_phase = 0;
-v->osc_phase[o] = new_phase;
-float osc_lvl = quantize_8bit(op->level, grit);
-osc_out[o] = read_osc_wave(op->wave, new_phase, grit) * osc_lvl;
-}
-float osc_sum = osc_out[0] + osc_out[1] + osc_out[2];
-if (p->ring_mod) osc_sum += osc_out[0] * osc_out[1] * 1.4f;
-float driven = osc_sum * p->pre_drive;
-driven = esq_softclip(driven + 0.15f * driven * driven);
-float key_offset = ((float)v->note - 60.0f) * (1.0f / 60.0f) * p->filter_key_track;
-float cut_norm = p->filter_cutoff
-+ (env_val[0] * p->filter_env1_amt)
-+ (lfo_val[0] * p->filter_lfo_amt)
-+ (key_offset * 0.45f)
-+ (v->aftertouch * 0.28f);
-cut_norm = esq_clampf(cut_norm, 0.0f, 1.0f);
-float cutoff_hz = 30.0f * esq_exp2f(cut_norm * 8.85f);
-float filtered = zdf_ladder_tick(v, driven, cutoff_hz, p->filter_res, s->sample_rate);
-float vca = quantize_8bit(esq_clampf(env_val[3], 0.0f, 1.0f), grit);
-float voice_sig = filtered * vca * p->master_vol * 0.42f;
-float pan = esq_clampf(p->pan, -1.0f, 1.0f);
-mix_l   += voice_sig * 0.5f * (1.0f - pan);
-mix_r   += voice_sig * 0.5f * (1.0f + pan);
-fx_send += voice_sig * esq_clampf(p->fx_send, 0.0f, 1.0f);
-}
-float wet_l = 0.0f, wet_r = 0.0f;
-fx_process_sample(s, fx_send, &wet_l, &wet_r);
-float final_l = esq_softclip(mix_l + wet_l);
-float final_r = esq_softclip(mix_r + wet_r);
-out_interleaved_lr[frame * 2u]      = (int32_t)(final_l * s->gain_now);
-out_interleaved_lr[frame * 2u + 1u] = (int32_t)(final_r * s->gain_now);
-}
+void esq_synth_finish_fx_s24(esq_synth_t *s, const float *l0, const float *r0, const float *fx0, const float *l1, const float *r1, const float *fx1, int32_t *out_lr, uint32_t nf, uint32_t q12) {
+    float tg = ((float)q12 / 4096.0f) * 13500000.0f;
+    for (uint32_t f = 0; f < nf; f++) {
+        s->gain_now += (tg - s->gain_now) * 0.004f;
+        float wl = 0.0f, wr = 0.0f;
+        fx_process_sample(s, fx0[f] + fx1[f], &wl, &wr);
+        out_lr[f*2u] = (int32_t)(esq_softclip(l0[f]+l1[f]+wl) * s->gain_now);
+        out_lr[f*2u+1u] = (int32_t)(esq_softclip(r0[f]+r1[f]+wr) * s->gain_now);
+    }
 }

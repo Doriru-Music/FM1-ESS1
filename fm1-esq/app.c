@@ -1,11 +1,17 @@
+#include "splash_img.h"
+static uint32_t splash_end;
 #include "esq_synth.h"
 #include "esq_waves.h"
+#include "esq_synth.c"
+#include "esq_arp_seq.h"
+static esq_arp_t arp={0,0,1,120,{0},0,-1,0,{0},0};
+static esq_seq_t seq={0,16,65,1,0,0,{{0}},{0},0};
 
 #define SET_MAGIC           0x45535331u
 #define NUM_FACTORY_PRESETS 12
 #define NUM_USER_SLOTS      8
 #define NUM_TOTAL_PATCHES   (NUM_FACTORY_PRESETS + NUM_USER_SLOTS)
-#define NUM_EDIT_PAGES      8
+#define NUM_EDIT_PAGES      10
 
 #define VFD_BG        RGB(4, 14, 16)
 #define VFD_PANEL     RGB(8, 26, 30)
@@ -213,13 +219,9 @@ static void poll_midi_isr(void) {
     }
 }
 
-void app_render(int32_t *lr, uint32_t n, uint32_t master_q12) {
-    poll_midi_isr();
-    esq_synth_render_block_s24(&synth, lr, n, master_q12);
-}
-void app_panic(void) { esq_synth_all_notes_off(&synth); }
-void app_init(void) { esq_synth_init(&synth, 44100.0f); store_load(); }
-
+void app_render(int32_t *lr,uint32_t n,uint32_t q12){poll_midi_isr();uint32_t o=0;static float l0[256],r0[256],fx0[256],z[256];while(o<n){uint32_t c=n-o;if(c>256u)c=256u;esq_synth_render_voices_range(&synth,0,8,l0,r0,fx0,c);esq_synth_finish_fx_s24(&synth,l0,r0,fx0,z,z,z,lr+o*2u,c,q12);o+=c;}}
+void app_panic(void){esq_synth_all_notes_off(&synth);}
+void app_init(void){esq_synth_init(&synth,44100.0f);store_load();}
 static float clampf_ui(float v, float lo, float hi) { return (v < lo) ? lo : ((v > hi) ? hi : v); }
 static float step_exp(float cur, int32_t d, float lo, float hi) {
     float step = 0.004f + cur * 0.08f;
@@ -257,13 +259,13 @@ static void adjust_knob(uint8_t knob, int32_t delta) {
             if (knob == 3) { p->grit_amt = clampf_ui(p->grit_amt + d * 0.04f, 0.0f, 1.0f); p->grit_mode = (p->grit_amt > 0.02f) ? ESQ_GRIT_VINTAGE : ESQ_GRIT_CLEAN; }
             break;
         case 1:
-            if (knob == 0) p->osc[0].wave = (uint8_t)((p->osc[0].wave + delta + 32) & 31);
-            if (knob == 1) p->osc[1].wave = (uint8_t)((p->osc[1].wave + delta + 32) & 31);
+            if (knob == 0) p->osc[0].wave = (uint8_t)((p->osc[0].wave + delta + 48) % 48);
+            if (knob == 1) p->osc[1].wave = (uint8_t)((p->osc[1].wave + delta + 48) % 48);
             if (knob == 2) { int32_t s = (int32_t)p->osc[1].semi + delta; p->osc[1].semi = (int8_t)(s < -24 ? -24 : (s > 24 ? 24 : s)); }
             if (knob == 3) { int32_t m = ((p->hard_sync ? 1 : 0) | (p->ring_mod ? 2 : 0)) + delta; m = m < 0 ? 0 : (m > 3 ? 3 : m); p->hard_sync = m & 1; p->ring_mod = (m >> 1) & 1; }
             break;
         case 2:
-            if (knob == 0) p->osc[2].wave  = (uint8_t)((p->osc[2].wave + delta + 32) & 31);
+            if (knob == 0) p->osc[2].wave  = (uint8_t)((p->osc[2].wave + delta + 48) % 48);
             if (knob == 1) { int32_t s = (int32_t)p->osc[2].semi + delta; p->osc[2].semi = (int8_t)(s < -24 ? -24 : (s > 24 ? 24 : s)); }
             if (knob == 2) p->osc[2].level = clampf_ui(p->osc[2].level + d * 0.04f, 0.0f, 1.0f);
             if (knob == 3) p->pre_drive    = clampf_ui(p->pre_drive + d * 0.12f, 1.0f, 4.0f);
@@ -296,8 +298,9 @@ static void adjust_knob(uint8_t knob, int32_t delta) {
             if (knob == 0) { int32_t bl = (int32_t)st.backlight + delta * 4; st.backlight = (uint8_t)(bl < 4 ? 4 : (bl > 16 ? 16 : bl)); plat_backlight(st.backlight); }
             if (knob == 1) st.part_ch[st.active_part] = (uint8_t)((st.part_ch[st.active_part] + delta + 16) & 15);
             if (knob == 2) p->pan = clampf_ui(p->pan + d * 0.05f, -1.0f, 1.0f);
-            if (knob == 3 && delta > 0) { esq_patch_init_default(p); show_msg("INIT", "PATCH"); }
-            break;
+            if (knob == 3 && delta > 0) { esq_patch_init_default(p); show_msg("INIT", "PATCH"); } break;
+        case 8: if(knob==0){arp.mode=(uint8_t)((arp.mode+delta+3)%3);if(!arp.mode){arp.held_cnt=0;esq_synth_all_notes_off(&synth);}} if(knob==1)arp.dir=(uint8_t)((arp.dir+delta+6)%6); if(knob==2){int o=(int)arp.oct+delta;arp.oct=(uint8_t)(o<1?1:(o>4?4:o));} if(knob==3){int b2=(int)arp.bpm+delta*2;arp.bpm=(uint8_t)(b2<50?50:(b2>220?220:b2));} break;
+        case 9: if(knob==0){seq.state=(uint8_t)((seq.state+delta+3)%3);seq.rec_step=0;if(!seq.state)esq_synth_all_notes_off(&synth);} if(knob==1){int l2=(int)seq.len+delta;seq.len=(uint8_t)(l2<1?1:(l2>16?16:l2));} if(knob==2){int g2=(int)seq.gate+delta*5;seq.gate=(uint8_t)(g2<20?20:(g2>95?95:g2));} if(knob==3)esq_seq_load_preset(&seq,(uint8_t)(seq.preset+delta+4)); break;
     }
     dirty = 1; ui.redraw = 1;
     uint32_t f = plat_lock(); sync_synth_state(); plat_unlock(f);
@@ -313,10 +316,10 @@ static void handle_input(void) {
         uint8_t ch = st.part_ch[st.active_part];
         if ((keys & bit) && !(ui.keys & bit)) {
             uint8_t vel = touch_vel(k); if (!vel) vel = 100;
-            uint32_t f = plat_lock(); esq_synth_note_on(&synth, st.active_part, note, vel); plat_unlock(f);
+            uint32_t f = plat_lock(); if(arp.mode>0)esq_arp_note_in(&arp,note,1);else esq_synth_note_on(&synth,st.active_part,note,vel);if(seq.state==2){for(int k2=0;k2<4;k2++)if(!seq.notes[seq.rec_step][k2]){seq.notes[seq.rec_step][k2]=note;break;}} plat_unlock(f);
             plat_midi_send(0x09u | ((0x90u | ch) << 8) | ((uint32_t)note << 16) | ((uint32_t)vel << 24), TO_USB | TO_BLE);
         } else if (!(keys & bit) && (ui.keys & bit)) {
-            uint32_t f = plat_lock(); esq_synth_note_off(&synth, st.active_part, note); plat_unlock(f);
+            uint32_t f = plat_lock(); if(arp.mode>0){esq_arp_note_in(&arp,note,0);if(arp.mode==1&&arp.held_cnt==0)esq_synth_all_notes_off(&synth);}else esq_synth_note_off(&synth,st.active_part,note);if(seq.state==2&&!(keys&((1u<<NKEYS)-1u))){seq.rec_step=(uint8_t)((seq.rec_step+1u)&15u);ui.redraw=1;} plat_unlock(f);
             plat_midi_send(0x08u | ((0x80u | ch) << 8) | ((uint32_t)note << 16), TO_USB | TO_BLE);
         }
     }
@@ -325,8 +328,7 @@ static void handle_input(void) {
         uint32_t bit = 1u << b;
         if (!(btn & bit) || (ui.btn & bit)) continue;
 
-        if (b == B_ARP || b == B_SEQ) {
-            show_msg(b == B_ARP ? "ARP N/A" : "SEQ N/A", "V2 SOON");
+        if (b == B_ARP) { ui.save_mode = 0; st.page = 8; ui.redraw = 1; } else if (b == B_SEQ) { ui.save_mode = 0; st.page = 9; ui.redraw = 1;
         } else if (b == B_HOME) {
             ui.save_mode = 0; st.page = 0; ui.redraw = 1;
         } else if (b == B_OCTDN && st.octave > -2) {
@@ -403,7 +405,7 @@ static void draw_screen(void) {
     static const char *const TITLES[NUM_EDIT_PAGES] = {
         "[1/8] FILTER & GRIT", "[2/8] OSC 1/2 & MOD", "[3/8] OSC 3 & DRIVE",
         "[4/8] AMP ENV (4)",   "[5/8] FILTER ENV (1)", "[6/8] LFO 1 & MOD",
-        "[7/8] MASTER FX BUS", "[8/8] GLOBAL & INIT"
+        "[7/8] MASTER FX BUS", "[8/10] GLOBAL & INIT","[9/10] ARPEGGIATOR","[10/10] 16-STEP SEQ"
     };
     const esq_patch_t *p = &st.parts[st.active_part];
     uint32_t now = plat_ms();
@@ -433,11 +435,11 @@ static void draw_screen(void) {
         draw_vfd_str(14, 66, 22, 38, 4, ui.msg[1], 8, VFD_CYAN);
     } else {
         draw_vfd_str(14, 12, 22, 38, 4, p->name, 8, VFD_CYAN);
-        cv_text(10, 58, &FONT_XS, TITLES[st.page], VFD_AMBER);
+        if(st.page==8)cv_text(10,58,&FONT_XS,"[9/10] ARPEGGIATOR",VFD_AMBER);else if(st.page==9)cv_text(10,58,&FONT_XS,"[10/10] 16-STEP SEQ",VFD_AMBER);else cv_text(10,58,&FONT_XS,TITLES[st.page&7u],VFD_AMBER);
         uint8_t av = 0; for (int v = 0; v < ESQ_MAX_VOICES; v++) if (synth.voices[v].active) av++;
         char vs[12] = "ESS1 V0/8"; vs[6] = (char)('0' + av);
         cv_text(172, 58, &FONT_XS, vs, VFD_WHITE);
-        const int8_t *wd = esq_waves[p->osc[(st.page == 2) ? 2 : 0].wave & 31u];
+        const int8_t *wd = esq_waves[p->osc[(st.page == 2) ? 2 : 0].wave % 48u];
         for (int32_t x = 0; x < 216; x++) cv_rect(12 + x, 102 - ((int32_t)wd[(x * 256) / 216] * 22) / 128, 2, 2, VFD_CYAN);
     }
     cv_blit(0, 32);
@@ -455,13 +457,13 @@ static void draw_screen(void) {
         kl[2] = "ENVAMT"; kn[2] = (p->filter_env1_amt + 1.0f) * 0.5f; esq_fmt_int((int32_t)(p->filter_env1_amt * 100), kv[2]);
         kl[3] = "GRIT";   kn[3] = p->grit_amt;      esq_fmt_int((int32_t)(kn[3] * 100), kv[3]);
     } else if (st.page == 1) {
-        kl[0] = "OSC1 W"; kn[0] = p->osc[0].wave / 31.0f; esq_fmt_int(p->osc[0].wave, kv[0]);
-        kl[1] = "OSC2 W"; kn[1] = p->osc[1].wave / 31.0f; esq_fmt_int(p->osc[1].wave, kv[1]);
+        kl[0] = "OSC1 W"; kn[0] = p->osc[0].wave / 47.0f; esq_fmt_int(p->osc[0].wave, kv[0]);
+        kl[1] = "OSC2 W"; kn[1] = p->osc[1].wave / 47.0f; esq_fmt_int(p->osc[1].wave, kv[1]);
         kl[2] = "O2SEMI"; kn[2] = (p->osc[1].semi + 24) / 48.0f; esq_fmt_int(p->osc[1].semi, kv[2]);
         int32_t m = (p->hard_sync ? 1 : 0) | (p->ring_mod ? 2 : 0);
         kl[3] = "SYN/RM"; kn[3] = m / 3.0f; const char *mn[4] = {"OFF", "SYNC", "RING", "BOTH"}; memcpy(kv[3], mn[m], 5);
     } else if (st.page == 2) {
-        kl[0] = "OSC3 W"; kn[0] = p->osc[2].wave / 31.0f; esq_fmt_int(p->osc[2].wave, kv[0]);
+        kl[0] = "OSC3 W"; kn[0] = p->osc[2].wave / 47.0f; esq_fmt_int(p->osc[2].wave, kv[0]);
         kl[1] = "O3SEMI"; kn[1] = (p->osc[2].semi + 24) / 48.0f; esq_fmt_int(p->osc[2].semi, kv[1]);
         kl[2] = "O3 LVL"; kn[2] = p->osc[2].level; esq_fmt_int((int32_t)(kn[2] * 100), kv[2]);
         kl[3] = "DRIVE";  kn[3] = (p->pre_drive - 1.0f) / 3.0f; esq_fmt_int((int32_t)(p->pre_drive * 10), kv[3]);
@@ -481,7 +483,7 @@ static void draw_screen(void) {
         kl[1] = "DELAY";  kn[1] = st.fx.delay_mix;  esq_fmt_int((int32_t)(kn[1] * 100), kv[1]);
         kl[2] = "REVERB"; kn[2] = st.fx.reverb_mix; esq_fmt_int((int32_t)(kn[2] * 100), kv[2]);
         kl[3] = "SEND";   kn[3] = p->fx_send;       esq_fmt_int((int32_t)(kn[3] * 100), kv[3]);
-    } else {
+    } else if(st.page==8){kl[0]="ARP";kn[0]=arp.mode/2.0f;memcpy(kv[0],arp.mode==1?"ON":(arp.mode==2?"HOLD":"OFF"),5);kl[1]="MODE";kn[1]=arp.dir/5.0f;const char *d2="UP";if(arp.dir==1)d2="DOWN";else if(arp.dir==2)d2="UP/DN";else if(arp.dir==3)d2="RND";else if(arp.dir==4)d2="CHORD";else if(arp.dir==5)d2="ORDER";memcpy(kv[1],d2,6);kl[2]="OCTAVE";kn[2]=arp.oct/4.0f;esq_fmt_int(arp.oct,kv[2]);kl[3]="BPM";kn[3]=(arp.bpm-50)/170.0f;esq_fmt_int(arp.bpm,kv[3]);} else if(st.page==9){kl[0]="SEQ";kn[0]=seq.state/2.0f;memcpy(kv[0],seq.state==1?"PLAY":(seq.state==2?"REC":"STOP"),5);kl[1]="STEPS";kn[1]=seq.len/16.0f;esq_fmt_int(seq.len,kv[1]);kl[2]="GATE %";kn[2]=seq.gate/100.0f;esq_fmt_int(seq.gate,kv[2]);kl[3]="PATTRN";kn[3]=seq.preset/3.0f;const char *p2="USER";if(seq.preset==1)p2="SYNTHW";else if(seq.preset==2)p2="EBM";else if(seq.preset==3)p2="ELECTR";memcpy(kv[3],p2,7);} else {
         kl[0] = "BRIGHT"; kn[0] = st.backlight / 16.0f; esq_fmt_int((st.backlight * 100) / 16, kv[0]);
         kl[1] = "MIDICH"; kn[1] = st.part_ch[st.active_part] / 15.0f; esq_fmt_int(st.part_ch[st.active_part] + 1, kv[1]);
         kl[2] = "PAN";    kn[2] = (p->pan + 1.0f) * 0.5f; esq_fmt_int((int32_t)(p->pan * 50), kv[2]);
@@ -498,10 +500,10 @@ static void draw_screen(void) {
     cv_blit(0, 168);
 }
 
-void app_ui_init(void) { touch_on(1); lcd_fill(0, 0, 240, 240, VFD_BG); ui.redraw = 1; }
-void app_frame(void) {
+void app_ui_init(void) { splash_end = plat_ms() + 3500u; touch_on(1); lcd_fill(0, 0, 240, 240, VFD_BG); ui.redraw = 1; }
+void app_frame(void) { if (splash_end) { if (plat_ms() >= splash_end || plat_buttons()) { splash_end = 0; lcd_fill(0,0,240,240,VFD_BG); ui.redraw = 1; } else { lcd_blit(0,0,240,240,ESQ_SPLASH_240); return; } }
     static uint32_t last_t; uint32_t now = plat_ms();
-    handle_input();
+    handle_input();{uint32_t f=plat_lock();esq_arp_seq_tick(&synth,&arp,&seq,st.active_part,now);plat_unlock(f);}
     if (ui.msg_until && now >= ui.msg_until) { ui.msg_until = 0; ui.redraw = 1; }
     if (now - last_t >= 60u) { last_t = now; ui.redraw = 1; }
     if (ui.redraw) { ui.redraw = 0; draw_screen(); }
