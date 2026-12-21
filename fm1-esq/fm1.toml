@@ -1,1 +1,8 @@
-units = ["esq_synth.c"]
+name = "ESS-1"
+o2 = ["esq_synth.c"]
+id_prefix = "FM-1_841"
+usb_manufacturer = "Doriru Music"
+usb_product = "FM1-ESS1 Pocket Synth"
+words = "words.tsv"
+ble = true
+ble_central = true
