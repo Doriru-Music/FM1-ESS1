@@ -2,8 +2,11 @@
   "displayname": "ESS-1",
   "what": "4-part multitimbral 1986 digital-analog synthesizer inspired by the Ensoniq ESQ-1 and SQ-80, with 48 waveforms, 6-mode arpeggiator, and 16-step poly sequencer.",
   "author": "Doriru Music",
-  "kinds": ["synth"],
+  "kinds": [
+    "synth"
+  ],
   "image": "fm1-esq/splash.png",
   "color": "#18FFC8",
-  "sounds": "own"
+  "sounds": "own",
+  "verify": "hub-e2b4e1f3"
 }
