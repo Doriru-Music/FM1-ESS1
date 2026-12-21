@@ -2,7 +2,6 @@
 static uint32_t splash_end;
 #include "esq_synth.h"
 #include "esq_waves.h"
-#include "esq_synth.c"
 #include "esq_arp_seq.h"
 static esq_arp_t arp={0,0,1,120,{0},0,-1,0,{0},0};
 static esq_seq_t seq={0,16,65,1,0,0,{{0}},{0},0};
