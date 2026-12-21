@@ -18,12 +18,12 @@ extern "C" {
 
 #define ESQ_CHORUS_LEN      1024
 #define ESQ_DELAY_MAX_LEN   22050
-#define ESQ_REV_COMB_0      1553
-#define ESQ_REV_COMB_1      1637
-#define ESQ_REV_COMB_2      1759
-#define ESQ_REV_COMB_3      1871
-#define ESQ_REV_AP_0        313
-#define ESQ_REV_AP_1        431
+#define ESQ_REV_COMB_0      2657
+#define ESQ_REV_COMB_1      3011
+#define ESQ_REV_COMB_2      3449
+#define ESQ_REV_COMB_3      3917
+#define ESQ_REV_AP_0        541
+#define ESQ_REV_AP_1        719
 
 typedef struct {
     uint8_t wave;

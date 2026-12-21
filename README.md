@@ -2,6 +2,11 @@
 
 ![ESS-1 Splash](fm1-esq/splash.png)
 
+## What's New in v2.1.0 (Polish & Bug Fixes)
+* **True Sustain Envelope Hold:** Fixed Stage 2->3 decay transition so notes settle cleanly onto your exact `SUS %` level and never swell back up while held.
+* **Diffused Hall Reverb:** Upgraded comb lengths (`2657–3917` samples) with a 4.5 kHz input diffusion pre-filter to eliminate metallic comb ringing on bright bell patches.
+* **1-Step Encoder Precision:** Calibrated percentage parameter knobs to step by exact increments of `1` per encoder click.
+
 ## What's New in v2.0
 * **48 Single-Cycle Waveforms (SRAM-Cached):** All 32 classic ESQ-1 waveforms plus 16 SQ-80 expansion waves (`STRINGS`, `CELLO`, `FLUTE`, `CLARINET`, `OBOE`, `MARIMBA`, `KALIMBA`, `LOG_DRUM`, `KICK_808`, `SNARE_SYN`, `PWM_20`, `PWM_40`, `SUB_5TH`, `CHIME_FM`, `ALIEN_MOD`, `WHITE_NOISE`).
 * **6-Mode Polyphonic Arpeggiator (`ARP` Button):** `OFF` / `ON` / `HOLD` latch, `UP`, `DOWN`, `UP/DN`, `RND`, `CHORD`, and `ORDER` modes across `1–4` octaves (`50–220 BPM`).

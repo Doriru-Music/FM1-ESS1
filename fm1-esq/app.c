@@ -253,10 +253,10 @@ static void adjust_knob(uint8_t knob, int32_t delta) {
     float d = (float)delta;
     switch (st.page) {
         case 0:
-            if (knob == 0) p->filter_cutoff   = clampf_ui(p->filter_cutoff + d * 0.025f, 0.0f, 1.0f);
-            if (knob == 1) p->filter_res      = clampf_ui(p->filter_res + d * 0.025f, 0.0f, 0.98f);
-            if (knob == 2) p->filter_env1_amt = clampf_ui(p->filter_env1_amt + d * 0.04f, -1.0f, 1.0f);
-            if (knob == 3) { p->grit_amt = clampf_ui(p->grit_amt + d * 0.04f, 0.0f, 1.0f); p->grit_mode = (p->grit_amt > 0.02f) ? ESQ_GRIT_VINTAGE : ESQ_GRIT_CLEAN; }
+            if (knob == 0) p->filter_cutoff   = clampf_ui(p->filter_cutoff + d * 0.01f, 0.0f, 1.0f);
+            if (knob == 1) p->filter_res      = clampf_ui(p->filter_res + d * 0.01f, 0.0f, 0.98f);
+            if (knob == 2) p->filter_env1_amt = clampf_ui(p->filter_env1_amt + d * 0.01f, -1.0f, 1.0f);
+            if (knob == 3) { p->grit_amt = clampf_ui(p->grit_amt + d * 0.01f, 0.0f, 1.0f); p->grit_mode = (p->grit_amt > 0.02f) ? ESQ_GRIT_VINTAGE : ESQ_GRIT_CLEAN; }
             break;
         case 1:
             if (knob == 0) p->osc[0].wave = (uint8_t)((p->osc[0].wave + delta + 48) % 48);
@@ -267,37 +267,37 @@ static void adjust_knob(uint8_t knob, int32_t delta) {
         case 2:
             if (knob == 0) p->osc[2].wave  = (uint8_t)((p->osc[2].wave + delta + 48) % 48);
             if (knob == 1) { int32_t s = (int32_t)p->osc[2].semi + delta; p->osc[2].semi = (int8_t)(s < -24 ? -24 : (s > 24 ? 24 : s)); }
-            if (knob == 2) p->osc[2].level = clampf_ui(p->osc[2].level + d * 0.04f, 0.0f, 1.0f);
-            if (knob == 3) p->pre_drive    = clampf_ui(p->pre_drive + d * 0.12f, 1.0f, 4.0f);
+            if (knob == 2) p->osc[2].level = clampf_ui(p->osc[2].level + d * 0.01f, 0.0f, 1.0f);
+            if (knob == 3) p->pre_drive    = clampf_ui(p->pre_drive + d * 0.1f, 1.0f, 4.0f);
             break;
         case 3:
             if (knob == 0) p->env[3].t1 = step_exp(p->env[3].t1, delta, 0.002f, 3.0f);
             if (knob == 1) p->env[3].t2 = step_exp(p->env[3].t2, delta, 0.005f, 3.0f);
-            if (knob == 2) p->env[3].l2 = clampf_ui(p->env[3].l2 + d * 0.03f, 0.0f, 1.0f);
+            if (knob == 2) p->env[3].l2 = p->env[3].l3 = clampf_ui(p->env[3].l2 + d * 0.01f, 0.0f, 1.0f);
             if (knob == 3) p->env[3].t4 = step_exp(p->env[3].t4, delta, 0.005f, 4.0f);
             break;
         case 4:
             if (knob == 0) p->env[0].t1 = step_exp(p->env[0].t1, delta, 0.002f, 3.0f);
             if (knob == 1) p->env[0].t2 = step_exp(p->env[0].t2, delta, 0.005f, 3.0f);
-            if (knob == 2) p->env[0].l2 = clampf_ui(p->env[0].l2 + d * 0.03f, 0.0f, 1.0f);
+            if (knob == 2) p->env[0].l2 = p->env[0].l3 = clampf_ui(p->env[0].l2 + d * 0.01f, 0.0f, 1.0f);
             if (knob == 3) p->env[0].t4 = step_exp(p->env[0].t4, delta, 0.005f, 4.0f);
             break;
         case 5:
             if (knob == 0) p->lfo[0].wave    = (uint8_t)((p->lfo[0].wave + delta + 4) & 3);
             if (knob == 1) p->lfo[0].rate_hz = clampf_ui(p->lfo[0].rate_hz + d * 0.35f, 0.1f, 20.0f);
-            if (knob == 2) { p->filter_lfo_amt = clampf_ui(p->filter_lfo_amt + d * 0.04f, -1.0f, 1.0f); p->lfo[0].depth = 1.0f; }
+            if (knob == 2) { p->filter_lfo_amt = clampf_ui(p->filter_lfo_amt + d * 0.01f, -1.0f, 1.0f); p->lfo[0].depth = 1.0f; }
             if (knob == 3) { p->osc[1].lfo_pitch_amt = clampf_ui(p->osc[1].lfo_pitch_amt + d * 0.01f, 0.0f, 0.25f); p->lfo[0].depth = 1.0f; }
             break;
         case 6:
-            if (knob == 0) st.fx.chorus_mix = clampf_ui(st.fx.chorus_mix + d * 0.03f, 0.0f, 1.0f);
-            if (knob == 1) st.fx.delay_mix  = clampf_ui(st.fx.delay_mix + d * 0.03f, 0.0f, 1.0f);
-            if (knob == 2) st.fx.reverb_mix = clampf_ui(st.fx.reverb_mix + d * 0.03f, 0.0f, 1.0f);
-            if (knob == 3) p->fx_send       = clampf_ui(p->fx_send + d * 0.03f, 0.0f, 1.0f);
+            if (knob == 0) st.fx.chorus_mix = clampf_ui(st.fx.chorus_mix + d * 0.01f, 0.0f, 1.0f);
+            if (knob == 1) st.fx.delay_mix  = clampf_ui(st.fx.delay_mix + d * 0.01f, 0.0f, 1.0f);
+            if (knob == 2) st.fx.reverb_mix = clampf_ui(st.fx.reverb_mix + d * 0.01f, 0.0f, 1.0f);
+            if (knob == 3) p->fx_send       = clampf_ui(p->fx_send + d * 0.01f, 0.0f, 1.0f);
             break;
         case 7:
             if (knob == 0) { int32_t bl = (int32_t)st.backlight + delta * 4; st.backlight = (uint8_t)(bl < 4 ? 4 : (bl > 16 ? 16 : bl)); plat_backlight(st.backlight); }
             if (knob == 1) st.part_ch[st.active_part] = (uint8_t)((st.part_ch[st.active_part] + delta + 16) & 15);
-            if (knob == 2) p->pan = clampf_ui(p->pan + d * 0.05f, -1.0f, 1.0f);
+            if (knob == 2) p->pan = clampf_ui(p->pan + d * 0.02f, -1.0f, 1.0f);
             if (knob == 3 && delta > 0) { esq_patch_init_default(p); show_msg("INIT", "PATCH"); } break;
         case 8: if(knob==0){arp.mode=(uint8_t)((arp.mode+delta+3)%3);if(!arp.mode){arp.held_cnt=0;esq_synth_all_notes_off(&synth);}} if(knob==1)arp.dir=(uint8_t)((arp.dir+delta+6)%6); if(knob==2){int o=(int)arp.oct+delta;arp.oct=(uint8_t)(o<1?1:(o>4?4:o));} if(knob==3){int b2=(int)arp.bpm+delta*2;arp.bpm=(uint8_t)(b2<50?50:(b2>220?220:b2));} break;
         case 9: if(knob==0){seq.state=(uint8_t)((seq.state+delta+3)%3);seq.rec_step=0;if(!seq.state)esq_synth_all_notes_off(&synth);} if(knob==1){int l2=(int)seq.len+delta;seq.len=(uint8_t)(l2<1?1:(l2>16?16:l2));} if(knob==2){int g2=(int)seq.gate+delta*5;seq.gate=(uint8_t)(g2<20?20:(g2>95?95:g2));} if(knob==3)esq_seq_load_preset(&seq,(uint8_t)(seq.preset+delta+4)); break;

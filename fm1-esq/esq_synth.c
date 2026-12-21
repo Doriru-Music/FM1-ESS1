@@ -105,7 +105,7 @@ void esq_patch_init_default(esq_patch_t *p) {
     for (int i = 0; i < ESQ_NUM_ENVS; i++) {
         p->env[i].l1        = 1.0f;
         p->env[i].l2        = 0.70f;
-        p->env[i].l3        = 0.65f;
+        p->env[i].l3        = 0.70f;
         p->env[i].t1        = 0.02f;
         p->env[i].t2        = 0.25f;
         p->env[i].t3        = 0.40f;
@@ -383,9 +383,9 @@ static void fx_process_sample(esq_synth_t *s, float send_in, float *out_wet_l, f
     float dly_out_l = tap_l * fp->delay_mix;
     float dly_out_r = tap_r * fp->delay_mix;
 
-    float rev_in = 0.35f * (post_chor_l + post_chor_r + dly_out_l + dly_out_r);
+    static float rlp=0.0f; rlp += 0.35f * ((0.30f * (post_chor_l + post_chor_r + dly_out_l + dly_out_r)) - rlp); float rev_in = rlp;
     float rev_fb = 0.68f + 0.24f * esq_clampf(fp->reverb_size, 0.0f, 1.0f);
-    const float damp = 0.32f;
+    const float damp = 0.48f;
 
     float c0 = s16_to_float(st->comb0[st->c0_idx]);
     st->comb_lp[0] = esq_ftz(c0 * (1.0f - damp) + st->comb_lp[0] * damp);
